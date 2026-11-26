@@ -134,13 +134,13 @@ function at1Staff() {
 function at2Home() {
   return `
     ${viewHead("Ar tonelico II 资料页")}
-    <p class="statement">让思念化作歌声，<br />在梅塔法尔斯寻找新的大地。</p>
-    <p class="empty-note">本作的补丁与资料仍在整理中，完成后会在此更新。</p>
+    <p class="statement">占位符</p>
+    <p class="empty-note">占位符</p>
 
     <hr class="rule" />
 
-    <h2>翻译招募</h2>
-    <p>AT2 翻译校对进行中，欢迎加入 · QQ 群：88588292。</p>`;
+    <h2>占位符</h2>
+    <p>占位符</p>`;
 }
 
 function at2Download() {
