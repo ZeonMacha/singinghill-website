@@ -334,13 +334,8 @@
     const lineD = connectorLineEl.getAttribute("d") || "";
     connectorGuardEl.setAttribute("d", lineD);
 
-    if (typeof connectorCapsEl !== "undefined" && connectorCapsEl) {
-      const capsD = connectorCapsEl.getAttribute("d") || "";
-      const leftOnly = capsD.match(/^M[^Z]*Z/i);
-      if (leftOnly) {
-        connectorCapsEl.setAttribute("d", leftOnly[0]);
-      }
-    }
+    /* 端帽几何由 main.js 的 drawConnector 全权生成（左端水平护套 + 右端斜向护套），
+       此处不得改写 connector-caps —— 历史上这里的正则截断会把右端护套误删。 */
 
     if (connectorNodeEl) {
       const m = lineD.match(/L\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/i);
