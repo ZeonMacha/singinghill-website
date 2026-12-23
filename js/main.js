@@ -35,8 +35,24 @@ const hudScrollbarEl = document.getElementById("hud-scrollbar");
 const hudScrollTrackEl = document.getElementById("hud-scroll-track");
 const hudScrollThumbEl = document.getElementById("hud-scroll-thumb");
 
+/* 主题叠加层钩子：js/theme.js 加载后挂到 window.SH_THEME_HOOKS 上，未加载时为空操作。
+   不再让 theme.js 包装 window.drawXxx —— 那只在顶层函数声明时才成立。 */
+const themeHooks = (window.SH_THEME_HOOKS = window.SH_THEME_HOOKS || {});
+function runThemeHook(name) {
+  const fn = themeHooks[name];
+  if (typeof fn !== "function") return;
+  try {
+    fn();
+  } catch (err) {
+    console.error("[theme hook]", name, err);
+  }
+}
+
+/* 方向键按钮缓存的复位器，由 wireKeys() 返回后回填。 */
+let resetIndexKeys = () => {};
+let resetSubnavKeys = () => {};
+
 function drawTabFrames() {
-  const isMobile = mobileMenuQuery.matches;
   indexNavEl.querySelectorAll(".tab").forEach((tab) => {
     const svg = tab.querySelector(".tab-frame");
     if (!svg) return;
@@ -47,8 +63,6 @@ function drawTabFrames() {
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     const n1 = Math.round(w * 0.28);
     const n2 = Math.round(w * 0.75);
-    const selected = tab.getAttribute("aria-selected") === "true";
-    const midY = h / 2;
 
     const bgPath = [
       `M 0.8 0.8`,
@@ -64,16 +78,13 @@ function drawTabFrames() {
       "Z"
     ].join(" ");
 
-    const foot = !isMobile && selected
-      ? `<path class="tab-foot" d="M ${w - 0.8} ${midY - 8.5} L ${w + 3.5} ${midY - 5} V ${midY + 5} L ${w - 0.8} ${midY + 8.5} Z" />`
-      : "";
-
+    /* 选中高亮侧脊与右缘接口三角由 .rail-indicator 承担（跨 tab 平移），这里只画待命态。 */
     svg.innerHTML = `
       <path class="tab-bg" d="${bgPath}" />
       <rect class="tab-spine" x="0.8" y="0.8" width="6.5" height="${h - 1.6}" />
-      <line class="tab-notch-line" x1="${n1 + 6}" y1="${h - 0.8}" x2="${n2 - 6}" y2="${h - 0.8}" />
-      ${foot}`;
+      <line class="tab-notch-line" x1="${n1 + 6}" y1="${h - 0.8}" x2="${n2 - 6}" y2="${h - 0.8}" />`;
   });
+  runThemeHook("tabFrames");
 }
 
 function drawPillFrames() {
@@ -115,6 +126,7 @@ function drawPillFrames() {
       <path class="pill-bg" d="${outerD}" />
       <path class="pill-inner" d="${innerD}" />`;
   });
+  runThemeHook("pillFrames");
 }
 
 function drawPanelFrame() {
@@ -192,6 +204,7 @@ function drawPanelFrame() {
 
   // 3) 左下 L 直角标
   panelAccentsEl.innerHTML = `<path class="frame-corner-line" d="M 19 ${h - 68} V ${h - 19} H 76" />`;
+  runThemeHook("panelFrame");
 }
 
 function updateHudScrollbar() {
@@ -214,17 +227,32 @@ function updateHudScrollbar() {
   hudScrollThumbEl.style.transform = `translateY(${thumbTop}px)`;
 }
 
+let connectorSignature = "";
+
 function drawConnector() {
   drawPanelFrame();
   drawTabFrames();
   drawPillFrames();
   updateHudScrollbar();
-  if (mobileMenuQuery.matches) return;
-  const activeTab = indexNavEl.querySelector('[aria-selected="true"]');
+  if (mobileMenuQuery.matches) {
+    connectorSignature = "";
+    return;
+  }
+  const activeTab = indexNavEl.querySelector('[aria-current="true"]');
   if (!activeTab) return;
   const container = document.querySelector(".console").getBoundingClientRect();
   const start = activeTab.getBoundingClientRect();
   const panelRect = panelEl.getBoundingClientRect();
+
+  /* 导线只依赖下面这组尺寸；resize / ResizeObserver / 字体就绪都会进来，
+     几何没变就跳过整条路径与护套的重算。 */
+  const signature = [
+    container.width, container.height,
+    start.top, start.height, start.right,
+    panelRect.left, panelRect.top, panelRect.width, panelRect.height
+  ].join("|");
+  if (signature === connectorSignature) return;
+  connectorSignature = signature;
 
   const railRight = start.right - container.left;
   const panelLeft = panelRect.left - container.left + 8;
@@ -310,6 +338,7 @@ function drawConnector() {
   connectorLineEl.setAttribute("d", route.join(" "));
   connectorAuxEl.setAttribute("d", auxD.trim());
   connectorCapsEl.setAttribute("d", `${leftCap} ${rightCap}`);
+  runThemeHook("connector");
 }
 
 function setMenuOpen(open) {
@@ -319,7 +348,7 @@ function setMenuOpen(open) {
   indexNavEl.querySelectorAll("a, button").forEach((item) => {
     if (mobileMenuQuery.matches && !open) item.setAttribute("tabindex", "-1");
     else if (item.matches("a")) item.removeAttribute("tabindex");
-    else item.setAttribute("tabindex", item.getAttribute("aria-selected") === "true" ? "0" : "-1");
+    else item.setAttribute("tabindex", item.getAttribute("aria-current") === "true" ? "0" : "-1");
   });
   if (open) requestAnimationFrame(drawTabFrames);
 }
@@ -344,9 +373,9 @@ function viewHead(title, sub) {
 
 function homeContent(s) {
   if (s.id === "at1") return at1Home();
-  if (s.id === "at2") return at2Home();
   if (s.id === "web") return webContent();
   if (s.id === "wiki") return wikiContent();
+  if (SERIES_PAGES[s.id]) return seriesHome(SERIES_PAGES[s.id]);
 
   return `${viewHead(s.name)}
     <p class="lead">${s.intro}</p>
@@ -355,14 +384,14 @@ function homeContent(s) {
 
 function downloadContent(s) {
   if (s.id === "at1") return at1Download();
-  if (s.id === "at2") return at2Download();
+  if (SERIES_PAGES[s.id]) return seriesDownload(SERIES_PAGES[s.id]);
   return `${viewHead(s.name)}
     <p class="empty-note">${SITE_TEXT.downloadEmpty}</p>`;
 }
 
 function staffContent(s) {
   if (s.id === "at1") return at1Staff();
-  if (s.id === "at2") return at2Staff();
+  if (SERIES_PAGES[s.id]) return seriesStaff(SERIES_PAGES[s.id]);
   return `${viewHead(s.name)}
     <p class="empty-note">${SITE_TEXT.staffEmpty}</p>`;
 }
@@ -386,10 +415,11 @@ function wikiContent() {
 
 /* ── 渲染 ─────────────────────────────────── */
 
+/* 左栏是「作品」导航而不是标准 tab 组：切作品会把子页重置回 home，
+   所以不用 role="tab" / aria-selected，改用 aria-current 标记当前项。
+   （原先这里先设 role="tablist" 又立刻 removeAttribute，既是死代码，
+     也让 7 个 role="tab" 按钮失去了 tablist 祖先。） */
 function renderIndex() {
-  indexNavEl.setAttribute("role", "tablist");
-  indexNavEl.setAttribute("aria-orientation", "vertical");
-  indexNavEl.removeAttribute("role");
   indexNavEl.innerHTML = SITE.series.map((s) => {
     const active = s.id === state.series;
     if (s.id === "wiki") {
@@ -399,27 +429,29 @@ function renderIndex() {
         <span class="tab-sub">${s.sub}</span>
       </a>`;
     }
-    return `<button type="button" role="tab" class="tab" data-series="${s.id}"
-      aria-selected="${active}" tabindex="${active ? 0 : -1}">
+    return `<button type="button" class="tab" data-series="${s.id}"
+      aria-current="${active}" tabindex="${active ? 0 : -1}">
       <svg class="tab-frame" aria-hidden="true"></svg>
       <span class="tab-en">${s.name}</span>
       <span class="tab-sub">${s.sub}</span>
     </button>`;
   }).join("");
   setMenuOpen(menuEl.classList.contains("is-open"));
+  resetIndexKeys();
 }
 
 function renderSubnav() {
   subnavEl.setAttribute("role", "tablist");
   subnavEl.innerHTML = SUBPAGES.map((p) => {
     const active = p.id === state.page;
-    return `<button type="button" role="tab" class="pill" data-page="${p.id}"
-      aria-selected="${active}" tabindex="${active ? 0 : -1}">
+    return `<button type="button" role="tab" class="pill" id="pill-${p.id}" data-page="${p.id}"
+      aria-selected="${active}" aria-controls="page" tabindex="${active ? 0 : -1}">
       <svg class="pill-frame" aria-hidden="true"></svg>
       <span class="pill-label"><span class="pill-en">${p.en}</span><span class="pill-zh">${p.zh}</span></span>
       <span class="pill-desc">${p.desc}</span>
     </button>`;
   }).join("");
+  resetSubnavKeys();
 }
 
 function renderChrome() {
@@ -431,23 +463,72 @@ function renderChrome() {
   footerEl.textContent = s.footer || DEFAULT_FOOTER;
 }
 
+let renderedSeries = null;
+let renderedPage = null;
+let swapToken = 0;
+let viewOutAnim = null;
+const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/* 正文替换：旧内容 80ms 淡出 → 新内容按 --stagger 阶梯入场。
+   #page 的替换是异步的，但左栏与底部导航在 renderPage 里同步完成，
+   所以 selectSeries / selectPage 之后的 focus() 不受影响。 */
+function swapView(html, keepScroll) {
+  const token = ++swapToken;
+  const apply = () => {
+    if (token !== swapToken) return;
+    pageEl.innerHTML = html;
+    pageEl.setAttribute("aria-labelledby", `pill-${state.page}`);
+    const blocks = pageEl.children;
+    for (let i = 0; i < blocks.length; i++) {
+      blocks[i].style.setProperty("--stagger", `${Math.min(i, 8) * 24}ms`);
+    }
+    if (!keepScroll) panelBodyEl.scrollTop = 0;
+    updateHudScrollbar();
+    runThemeHook("view");
+  };
+
+  if (viewOutAnim) {
+    viewOutAnim.cancel();
+    viewOutAnim = null;
+  }
+  if (!pageEl.firstElementChild || reduceMotionQuery.matches) {
+    apply();
+    return;
+  }
+  const out = pageEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: 80,
+    easing: "linear",
+    fill: "forwards"
+  });
+  viewOutAnim = out;
+  out.finished.then(
+    () => {
+      if (viewOutAnim === out) viewOutAnim = null;
+      out.cancel();
+      apply();
+    },
+    apply
+  );
+}
+
 function renderPage({ keepScroll = false } = {}) {
   const s = seriesById(state.series);
   const page = pageById(state.page);
 
-  renderIndex();
-  renderSubnav();
+  /* 只重建真正变化的那一侧：切子页时左栏不变，切作品时子页可能不变。 */
+  if (renderedSeries !== state.series) {
+    renderIndex();
+    renderedSeries = state.series;
+  }
+  if (renderedPage !== state.page) {
+    renderSubnav();
+    renderedPage = state.page;
+  }
   renderChrome();
 
   const views = { home: homeContent, download: downloadContent, staff: staffContent };
-  pageEl.innerHTML = views[page.id](s);
-
-  /* 重新触发淡入 */
-  pageEl.style.animation = "none";
-  void pageEl.offsetWidth;
-  pageEl.style.animation = "";
-
-  if (!keepScroll) panelBodyEl.scrollTop = 0;
+  swapView(views[page.id](s), keepScroll);
+  runThemeHook("render");
   requestAnimationFrame(drawConnector);
 }
 
@@ -472,9 +553,11 @@ function selectPage(id, { focusTab = false } = {}) {
 
 /* 方向键在标签组内移动（WAI-ARIA tablist 习惯） */
 function wireKeys(container, selector, attr, onSelect) {
+  let cache = null;
+  const getButtons = () => cache || (cache = [...container.querySelectorAll(selector)]);
   container.addEventListener("keydown", (event) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-    const buttons = [...container.querySelectorAll(selector)];
+    const buttons = getButtons();
     const current = buttons.indexOf(event.target.closest(selector));
     if (current < 0) return;
 
@@ -487,6 +570,10 @@ function wireKeys(container, selector, attr, onSelect) {
       onSelect(buttons[next].dataset[attr]);
     }
   });
+  /* 容器重绘后调用，清掉按钮缓存。 */
+  return () => {
+    cache = null;
+  };
 }
 
 menuToggleEl.addEventListener("click", (event) => {
@@ -499,29 +586,37 @@ mobileMenuQuery.addEventListener("change", () => {
   requestAnimationFrame(drawConnector);
 });
 
-panelBodyEl.addEventListener("scroll", updateHudScrollbar, { passive: true });
+let scrollRaf = 0;
+panelBodyEl.addEventListener("scroll", () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    updateHudScrollbar();
+  });
+}, { passive: true });
 
 if (hudScrollThumbEl && hudScrollTrackEl) {
   let dragStartY = 0;
   let dragStartScroll = 0;
+  let dragMaxTop = 1;
+  let dragMaxScroll = 0;
 
   hudScrollThumbEl.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     event.stopPropagation();
     dragStartY = event.clientY;
     dragStartScroll = panelBodyEl.scrollTop;
+    /* 拖拽期间尺寸不变，按下时量一次即可，避免 pointermove 每帧强制布局。 */
+    dragMaxTop = Math.max(1, hudScrollTrackEl.clientHeight - hudScrollThumbEl.offsetHeight);
+    dragMaxScroll = Math.max(0, panelBodyEl.scrollHeight - panelBodyEl.clientHeight);
     hudScrollbarEl.classList.add("is-dragging");
     hudScrollThumbEl.setPointerCapture(event.pointerId);
   });
 
   hudScrollThumbEl.addEventListener("pointermove", (event) => {
     if (!hudScrollbarEl.classList.contains("is-dragging")) return;
-    const trackH = hudScrollTrackEl.clientHeight;
-    const thumbH = hudScrollThumbEl.offsetHeight;
-    const maxTop = Math.max(1, trackH - thumbH);
-    const maxScroll = Math.max(0, panelBodyEl.scrollHeight - panelBodyEl.clientHeight);
     const deltaY = event.clientY - dragStartY;
-    panelBodyEl.scrollTop = dragStartScroll + (deltaY / maxTop) * maxScroll;
+    panelBodyEl.scrollTop = dragStartScroll + (deltaY / dragMaxTop) * dragMaxScroll;
   });
 
   const endDrag = (event) => {
@@ -549,7 +644,7 @@ window.addEventListener("resize", drawConnector);
 if (window.ResizeObserver) {
   const geometryObserver = new ResizeObserver(() => requestAnimationFrame(drawConnector));
   geometryObserver.observe(panelEl);
-  geometryObserver.observe(pageEl);
+  /* 不再观察 pageEl：正文高度变化会触发整条导线与全部 mask 的重算，而导线并不依赖正文。 */
   geometryObserver.observe(indexNavEl);
   geometryObserver.observe(subnavEl);
 }
@@ -574,14 +669,14 @@ indexNavEl.addEventListener("click", (event) => {
   if (!tab || tab.dataset.series === state.series) return;
   selectSeries(tab.dataset.series);
 });
-wireKeys(indexNavEl, "[data-series]", "series", (id) => selectSeries(id, { focusTab: true }));
+resetIndexKeys = wireKeys(indexNavEl, "[data-series]", "series", (id) => selectSeries(id, { focusTab: true }));
 
 subnavEl.addEventListener("click", (event) => {
   const pill = event.target.closest("[data-page]");
   if (!pill || pill.dataset.page === state.page) return;
   selectPage(pill.dataset.page);
 });
-wireKeys(subnavEl, "[data-page]", "page", (id) => selectPage(id, { focusTab: true }));
+resetSubnavKeys = wireKeys(subnavEl, "[data-page]", "page", (id) => selectPage(id, { focusTab: true }));
 
 function readRoute() {
   const [selected, view] = location.hash.slice(1).split("/");

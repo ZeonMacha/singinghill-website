@@ -7,15 +7,15 @@
   <meta name="theme-color" content="#ececec" />
   <!-- 浏览器标签页标题：首次打开时显示，切换页面后由 js/main.js 更新。 -->
   <title>歌颂之丘 — 本地化补丁发布站</title>
-  <link rel="stylesheet" href="css/style.css?v=32" />
-  <link rel="stylesheet" href="css/theme.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=33" />
+  <link rel="stylesheet" href="css/theme.css?v=15" />
 </head>
 <body>
   <!--
     ┌─────────────────────────────────────────────────────────┐
     │ 文案修改入口                                            │
     │ 1. 作品名、副标题、底部按钮、外部链接：js/content.js     │
-    │ 2. AT1 / AT2 正文、下载信息、人员名单：js/at1.js          │
+    │ 2. 各作品正文、下载信息、人员名单：js/at1.js              │
     │ 3. 页脚：js/content.js 中各作品的 footer                  │
     │                                                         │
     │ 本文件只负责页面骨架。正文不要写进空的 section，          │
@@ -50,12 +50,12 @@
         </svg>
         <div class="panel-tab">
           <!-- 当前“作品 / 页面”由 js/main.js 自动填入。 -->
-          <p class="panel-bar-title" id="bar-title"></p>
+          <p class="panel-bar-title" id="bar-title" aria-live="polite"></p>
         </div>
         <span class="panel-hud" aria-hidden="true"></span>
         <div class="panel-body" id="panel-body">
           <!-- 不要直接在这里填写正文：切换页面时这里会被自动替换。 -->
-          <section id="page" aria-live="polite" tabindex="-1"></section>
+          <section id="page" role="tabpanel" tabindex="-1"></section>
         </div>
         <div class="hud-scrollbar is-hidden" id="hud-scrollbar" aria-hidden="true">
           <div class="hud-scroll-track" id="hud-scroll-track">
@@ -82,9 +82,9 @@
   </div>
 
   <!-- 加载顺序不能调整：先文案，再页面内容，最后渲染与交互。 -->
-  <script src="js/content.js?v=3"></script>
-  <script src="js/at1.js?v=10"></script>
-  <script src="js/main.js?v=29"></script>
-  <script src="js/theme.js?v=7"></script>
+  <script src="js/content.js?v=4"></script>
+  <script src="js/at1.js?v=12"></script>
+  <script src="js/main.js?v=31"></script>
+  <script src="js/theme.js?v=8"></script>
 </body>
 </html>

@@ -1,13 +1,20 @@
 /*
-  AT1 / AT2 正文修改处
-  ====================
-  at1DownloadUrl：AT1 网盘地址。
-  at1Features：主页“补丁内容”列表。
-  at1Updates：主页“最新更新”列表。
-  at1Credits：Staff 页参与人员名单。
-  at1Messages：Staff 页制作感言。
-  at1Home / at1Download / at1Staff：AT1 三个页面的正文。
-  at2Home / at2Download / at2Staff：AT2 三个页面的正文。
+  各作品正文修改处
+  ================
+  AT1（已发布）：
+    at1DownloadUrl：网盘地址。
+    at1Features：主页“补丁内容”列表。
+    at1Updates：主页“最新更新”列表。
+    at1Credits：Staff 页参与人员名单。
+    at1Messages：Staff 页制作感言。
+    at1Home / at1Download / at1Staff：三个页面的正文。
+
+  其他作品（AT2 / AT3 / Ciel nosurge / Ar nosurge）：
+    正文统一放在 SERIES_PAGES，结构与 AT1 三页完全相同，
+    由 seriesHome / seriesDownload / seriesStaff 三个模板渲染。
+    填好内容后，把 placeholderSeries(...) 换成写全字段的对象即可。
+    downloadUrl 留空时，下载区的链接与提取码显示为占位且不可点击。
+    group：制作人员页的「制作组名称」（原先的「参与人员」标题位置）。
 
   作品名与左侧副标题请在 js/content.js 修改。
   列表中每一项都要保留引号与逗号；HTML 标签只用于排版。
@@ -115,8 +122,8 @@ function at1Download() {
 
 function at1Staff() {
   return `
-    ${viewHead("制作名单与感言", "SingingHill Project")}
-    <h2>参与人员</h2>
+    ${viewHead("制作名单与感言")}
+    <h2>SingingHill Project</h2>
     <dl class="staff-list">
       ${at1Credits.map(([role, names]) => `<div class="staff-row"><dt>${role}</dt><dd>${names}</dd></div>`).join("")}
     </dl>
@@ -129,28 +136,106 @@ function at1Staff() {
     </dl>`;
 }
 
-/* ── AT2 ─────────────────────────────────── */
+/* ── 其他作品：套用 AT1 三页结构 ─────────────── */
 
-function at2Home() {
+/* 三个模板与 at1Home / at1Download / at1Staff 的结构一一对应，只是把文案换成参数，
+   让其他作品复用同一套版式。 */
+function seriesHome(d) {
   return `
-    ${viewHead("Ar tonelico II 资料页")}
-    <p class="statement">占位符</p>
-    <p class="empty-note">占位符</p>
+    ${viewHead(d.title)}
+    <div class="home-intro">
+      <p class="intro-motto">${d.motto}</p>
+      <p>${d.intro}</p>
+    </div>
+    <p class="lead home-summary">${d.summary}</p>
 
-    <hr class="rule" />
+    <h2>补丁内容</h2>
+    <ol class="feature-items">
+      ${d.features.map((x) => `<li>${x}</li>`).join("")}
+    </ol>
 
-    <h2>占位符</h2>
-    <p>占位符</p>`;
+    <h2>最新更新</h2>
+    <dl class="updates">
+      ${d.updates.map(([date, text]) => `<div class="update"><dt>${date}</dt><dd>${text}</dd></div>`).join("")}
+    </dl>`;
 }
 
-function at2Download() {
+function seriesDownload(d) {
+  const link = d.downloadUrl
+    ? `<a class="big-link" href="${d.downloadUrl}" target="_blank" rel="noopener noreferrer">${d.downloadLabel}</a>`
+    : `<a class="big-link" aria-disabled="true">${d.downloadLabel}</a>`;
+  const code = d.downloadUrl
+    ? `<div class="dl-code" role="button" tabindex="0" title="点击复制提取码"><span class="dl-code-label">提取码</span><span class="dl-code-value">${d.code}</span></div>`
+    : `<div class="dl-code" aria-disabled="true"><span class="dl-code-label">提取码</span><span class="dl-code-value">${d.code}</span></div>`;
   return `
     ${viewHead("下载与补丁教程")}
-    <p class="empty-note">下载地址、适用镜像、安装步骤与注意事项将整理在此处。</p>`;
+    <div class="download-hero">
+      <div class="dl-head">
+        ${link}
+        ${code}
+      </div>
+      <dl class="dl-meta">
+        <div><dt>适用镜像</dt><dd>${d.mirrors}</dd></div>
+        <div><dt>主要支持</dt><dd>${d.primary}</dd></div>
+      </dl>
+    </div>
+
+    <div class="notice">
+      ${d.notice}
+    </div>
+
+    <h2>安装步骤</h2>
+    <ol class="instructions">
+      ${d.steps.map((x) => `<li>${x}</li>`).join("")}
+    </ol>
+
+    <p class="empty-note">${d.note}</p>`;
 }
 
-function at2Staff() {
+function seriesStaff(d) {
   return `
-    ${viewHead("制作名单")}
-    <p class="empty-note">参与人员、分工与感言将整理在此处。</p>`;
+    ${viewHead("制作名单与感言")}
+    <h2>${d.group}</h2>
+    <dl class="staff-list">
+      ${d.credits.map(([role, names]) => `<div class="staff-row"><dt>${role}</dt><dd>${names}</dd></div>`).join("")}
+    </dl>
+
+    <p class="thanks">${d.thanks}</p>
+
+    <h2>感言</h2>
+    <dl class="staff-messages">
+      ${d.messages.map(([name, message]) => `<div class="msg"><dt>${name}</dt><dd>${message}</dd></div>`).join("")}
+    </dl>`;
 }
+
+/* 占位文案：字段与 AT1 三页一一对应，填内容时整段替换成写全字段的对象。
+   group 是制作组名称，各作品不同；AT1 是 SingingHill Project。 */
+function placeholderSeries(name) {
+  return {
+    title: `${name} 本地化补丁`,
+    group: "【制作组占位符】",
+    motto: "占位符",
+    intro: "占位符",
+    summary: "占位符",
+    features: ["占位符"],
+    updates: [["占位符", "占位符"]],
+    downloadLabel: "占位符",
+    downloadUrl: "",
+    code: "占位符",
+    mirrors: "占位符",
+    primary: "占位符",
+    notice: "占位符",
+    steps: ["占位符"],
+    note: "占位符",
+    credits: [["占位符", "占位符"]],
+    thanks: "占位符",
+    messages: [["占位符", "占位符"]]
+  };
+}
+
+const SERIES_PAGES = {
+  at2: placeholderSeries("Ar tonelico II"),
+  at3: placeholderSeries("Ar tonelico III"),
+  ciel: placeholderSeries("Ciel nosurge"),
+  arn: placeholderSeries("Ar nosurge")
+};

@@ -49,6 +49,12 @@
     connectorLayerEl.appendChild(connectorNodeEl);
   }
 
+  /* ── 3b. 共享状态：当前作品与几何缓存签名 ── */
+  function currentSeries() {
+    return (typeof state !== "undefined" && state.series) ? state.series : "at1";
+  }
+  let panelLayerSig = "";
+
   /* ── 4. SVG 多边形路径解析与精确平行外扩算法 ── */
   function parsePathVertices(d) {
     if (!d) return [];
@@ -232,28 +238,37 @@
     const h = panelEl.clientHeight;
     if (!d || w <= 0 || h <= 0) return;
 
-    panelBgSvgEl.querySelectorAll(".theme-hud-fx").forEach((n) => n.remove());
+    /* 遮罩层（外扩护边 + 双层下沉影）挂在 panelBgSvgEl 上，drawPanelFrame 不会重写它，
+       所以几何与作品都没变时可以跳过重建。必须同时确认节点还在，否则第一次同步后的
+       后续重绘会把外框分层整个丢掉。 */
+    const panelSig = `${d}|${w}|${h}|${currentSeries()}`;
+    if (panelSig !== panelLayerSig || !panelBgSvgEl.querySelector(".theme-hud-fx")) {
+      panelLayerSig = panelSig;
 
-    const pts = parsePathVertices(d);
-    const outerGuardD = offsetPolygonPath(pts, -1.9);
-    const pad = 180;
+      panelBgSvgEl.querySelectorAll(".theme-hud-fx").forEach((n) => n.remove());
 
-    panelBgSvgEl.insertAdjacentHTML(
-      "beforeend",
-      `<defs class="theme-hud-fx">
-        <mask id="sh-panel-ext-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"
-              x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}">
-          <rect x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}" fill="#ffffff" />
-          <path d="${d}" fill="#000000" />
-        </mask>
-      </defs>
-      <g class="theme-hud-fx" mask="url(#sh-panel-ext-mask)">
-        <path class="panel-shadow-deep" d="${d}" fill="#000" />
-        <path class="panel-shadow-contact" d="${d}" fill="#000" />
-        <path class="panel-guard" d="${outerGuardD}" fill="none" stroke-linejoin="miter" />
-      </g>`
-    );
+      const pts = parsePathVertices(d);
+      const outerGuardD = offsetPolygonPath(pts, -1.9);
+      const pad = 180;
 
+      panelBgSvgEl.insertAdjacentHTML(
+        "beforeend",
+        `<defs class="theme-hud-fx">
+          <mask id="sh-panel-ext-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"
+                x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}">
+            <rect x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}" fill="#ffffff" />
+            <path d="${d}" fill="#000000" />
+          </mask>
+        </defs>
+        <g class="theme-hud-fx" mask="url(#sh-panel-ext-mask)">
+          <path class="panel-shadow-deep" d="${d}" fill="#000" />
+          <path class="panel-shadow-contact" d="${d}" fill="#000" />
+          <path class="panel-guard" d="${outerGuardD}" fill="none" stroke-linejoin="miter" />
+        </g>`
+      );
+    }
+
+    /* 前景装甲与左下直角标每次都被 drawPanelFrame 整块重写，渐变描边必须每次跟着补。 */
     syncPanelFrameGradient();
 
     /* 重绘前景分层装甲：右上四段式阶梯色条 + 左侧脱缝渐变竖护板 + 右下三阶段平行斜切三角 */
@@ -324,6 +339,51 @@
     }
   }
 
+  /* 切换作品时让导线从选中 tab 重新「走」到面板左上角，替掉原先的瞬移。 */
+  let connectorDrawSeries = null;
+  function playConnectorDraw() {
+    if (typeof connectorLineEl === "undefined" || !connectorLineEl) return;
+    const series = currentSeries();
+    const isFirst = connectorDrawSeries === null;
+    connectorDrawSeries = series;
+    if (isFirst) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (typeof connectorLineEl.getTotalLength !== "function") return;
+
+    let len = 0;
+    try { len = Math.ceil(connectorLineEl.getTotalLength()); } catch (err) { return; }
+    if (!(len > 0)) return;
+
+    const strokes = [connectorLineEl, connectorGuardEl].filter(Boolean);
+    const caps = typeof connectorCapsEl !== "undefined" ? connectorCapsEl : null;
+    strokes.forEach((el) => {
+      el.style.transition = "none";
+      el.style.strokeDasharray = `${len} ${len}`;
+      el.style.strokeDashoffset = `${len}`;
+    });
+    if (caps) caps.style.opacity = "0";
+    if (connectorNodeEl) connectorNodeEl.style.opacity = "0";
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        strokes.forEach((el) => {
+          el.style.transition = "";
+          el.style.strokeDashoffset = "0";
+        });
+        setTimeout(() => {
+          if (caps) caps.style.opacity = "1";
+          if (connectorNodeEl) connectorNodeEl.style.opacity = "1";
+        }, 260);
+        setTimeout(() => {
+          strokes.forEach((el) => {
+            el.style.strokeDasharray = "";
+            el.style.strokeDashoffset = "";
+          });
+        }, 460);
+      });
+    });
+  }
+
   function syncConnectorLayer() {
     if (!connectorGuardEl || typeof connectorLineEl === "undefined" || !connectorLineEl) return;
     if (typeof mobileMenuQuery !== "undefined" && mobileMenuQuery.matches) {
@@ -333,6 +393,7 @@
     }
     const lineD = connectorLineEl.getAttribute("d") || "";
     connectorGuardEl.setAttribute("d", lineD);
+    playConnectorDraw();
 
     /* 端帽几何由 main.js 的 drawConnector 全权生成（左端水平护套 + 右端斜向护套），
        此处不得改写 connector-caps —— 历史上这里的正则截断会把右端护套误删。 */
@@ -366,12 +427,22 @@
       const d = bg.getAttribute("d");
       applyClipPath(glass, d);
 
-      svg.querySelectorAll(".theme-hud-fx").forEach((n) => n.remove());
       const w = box.clientWidth;
       const h = box.clientHeight;
       if (!d || w <= 0 || h <= 0) return;
 
-      const selected = box.getAttribute("aria-selected") === "true";
+      const selected =
+        box.getAttribute("aria-selected") === "true" ||
+        box.getAttribute("aria-current") === "true";
+
+      /* 几何、选中态与作品都没变时跳过 mask 重建。
+         必须同时确认节点还在：drawTabFrames / drawPillFrames 每次都整块重写 svg.innerHTML，
+         只比对签名会把外框分层（护边 + 双层阴影 + 选中内收光）丢掉。 */
+      const boxSig = `${d}|${w}|${h}|${selected}|${currentSeries()}`;
+      if (box._shSig === boxSig && svg.querySelector(".theme-hud-fx")) return;
+      box._shSig = boxSig;
+
+      svg.querySelectorAll(".theme-hud-fx").forEach((n) => n.remove());
       const pts = parsePathVertices(d);
       const outerGuardD = offsetPolygonPath(pts, selected ? -1.6 : -1.1);
       const uid = `${kind}-${idx}`;
@@ -407,6 +478,39 @@
         );
       }
     });
+  }
+
+  /* ── 5b. 左栏选中指示器：跨 tab 平移的高亮侧脊 + 右缘接口三角 ── */
+  const railHostEl = document.querySelector(".rail");
+  let railIndicatorEl = null;
+  let railIndSpine = null;
+  let railIndFoot = null;
+  if (railHostEl) {
+    railIndicatorEl = document.createElement("div");
+    railIndicatorEl.className = "rail-indicator";
+    railIndicatorEl.setAttribute("aria-hidden", "true");
+    railIndicatorEl.innerHTML = '<span class="rail-ind-spine"></span><span class="rail-ind-foot"></span>';
+    railHostEl.prepend(railIndicatorEl);
+    railIndSpine = railIndicatorEl.querySelector(".rail-ind-spine");
+    railIndFoot = railIndicatorEl.querySelector(".rail-ind-foot");
+  }
+
+  function syncRailIndicator() {
+    if (!railIndicatorEl || typeof indexNavEl === "undefined" || !indexNavEl) return;
+    const tab = indexNavEl.querySelector('.tab[aria-current="true"]');
+    if (!tab) {
+      railIndicatorEl.style.display = "none";
+      return;
+    }
+    const hostRect = railHostEl.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    railIndicatorEl.style.display = "";
+    const x = rect.left - hostRect.left;
+    const y = rect.top - hostRect.top;
+    railIndSpine.style.height = `${rect.height - 1.6}px`;
+    railIndSpine.style.transform = `translate(${x + 0.8}px, ${y + 0.8}px)`;
+    railIndFoot.style.transform = `translate(${x + rect.width - 0.8}px, ${y + rect.height / 2 - 8.5}px)`;
   }
 
   function syncTabLayer() {
@@ -627,7 +731,7 @@
   });
 
   function syncSeriesTheme() {
-    const series = (typeof state !== "undefined" && state.series) ? state.series : "at1";
+    const series = currentSeries();
     document.documentElement.setAttribute("data-series", series);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -637,61 +741,32 @@
     requestAnimationFrame(refreshCursorColor);
   }
 
-  /* ── 8. 包装几何重绘与路由渲染钩子 ── */
-  if (typeof window.drawPanelFrame === "function") {
-    const origDrawPanel = window.drawPanelFrame;
-    window.drawPanelFrame = function () {
-      origDrawPanel.apply(this, arguments);
-      syncPanelLayer();
-    };
-  }
+  /* ── 8. 注册到 main.js 的主题钩子 ──
+     main.js 在每次几何重绘与渲染后调用 window.SH_THEME_HOOKS 上对应的函数，
+     不再包装 window.drawXxx —— 那种做法只在 main.js 用顶层函数声明时才成立，
+     一旦改成模块或 IIFE 就会静默失效。 */
+  const hooks = window.SH_THEME_HOOKS || (window.SH_THEME_HOOKS = {});
+  hooks.panelFrame = syncPanelLayer;
+  hooks.tabFrames = function () {
+    syncTabLayer();
+    syncRailIndicator();
+  };
+  hooks.pillFrames = syncPillLayer;
+  hooks.connector = syncConnectorLayer;
+  hooks.render = syncSeriesTheme;
+  hooks.view = function () {
+    syncSeriesTheme();
+    syncRailIndicator();
+  };
 
-  if (typeof window.drawTabFrames === "function") {
-    const origDrawTabs = window.drawTabFrames;
-    window.drawTabFrames = function () {
-      origDrawTabs.apply(this, arguments);
-      syncTabLayer();
-    };
-  }
-
-  if (typeof window.drawPillFrames === "function") {
-    const origDrawPills = window.drawPillFrames;
-    window.drawPillFrames = function () {
-      origDrawPills.apply(this, arguments);
-      syncPillLayer();
-    };
-  }
-
-  if (typeof window.drawConnector === "function") {
-    const origDrawConnector = window.drawConnector;
-    window.drawConnector = function () {
-      origDrawConnector.apply(this, arguments);
-      syncConnectorLayer();
-    };
-  }
-
-  if (typeof window.renderPage === "function") {
-    const origRenderPage = window.renderPage;
-    window.renderPage = function () {
-      syncSeriesTheme();
-      origRenderPage.apply(this, arguments);
-      syncSeriesTheme();
-      requestAnimationFrame(() => {
-        syncPanelLayer();
-        syncTabLayer();
-        syncPillLayer();
-        syncConnectorLayer();
-      });
-    };
-  }
-
-  /* ── 9. 初次执行同步 ── */
+  /* ── 9. 初次执行同步（main.js 的首屏渲染早于本脚本加载，钩子此时还没注册） ── */
   syncSeriesTheme();
   if (typeof window.drawConnector === "function") {
     window.drawConnector();
   }
   syncPanelLayer();
   syncTabLayer();
+  syncRailIndicator();
   syncPillLayer();
   syncConnectorLayer();
 })();

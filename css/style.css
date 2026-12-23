@@ -41,7 +41,7 @@ a:hover{text-decoration-style:dashed}
 /* 左侧作品栏：方案 A 风格清爽切角 SVG 机械背板。 */
 .rail{position:relative;z-index:3;min-height:0;overflow:visible;padding:0;background:transparent;border:0}
 .tabs{position:relative;overflow:visible;display:flex;flex-direction:column;gap:clamp(11px,1.35vh,14px)}
-.tab{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;width:100%;min-height:clamp(82px,9.6vh,92px);padding:15px 13.5px 16px 20px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;text-decoration:none;transition:color var(--fast) var(--ease)}
+.tab{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;width:100%;min-height:clamp(82px,9.6vh,92px);padding:12px 13.5px 13px 20px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;text-decoration:none;transition:color var(--fast) var(--ease)}
 .tab-frame{position:absolute;inset:0;z-index:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .tab-frame .tab-bg{fill:#f7f7f7;stroke:#8e8e8e;stroke-width:1.4;stroke-linejoin:miter;transition:fill var(--fast) var(--ease),stroke var(--fast) var(--ease)}
 .tab-frame .tab-spine{fill:#767676;transition:fill var(--fast) var(--ease)}
@@ -55,16 +55,18 @@ a:hover{text-decoration-style:dashed}
 .tab-en::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--line) 0%,var(--line) 62%,transparent 100%);transition:background var(--fast) var(--ease)}
 .tab-sub{position:relative;z-index:1;display:block;width:100%;margin-top:9.5px;overflow:visible;font:400 11.5px/1.45 var(--font-ui),var(--font-zh);letter-spacing:.01em;color:var(--ink-mute);overflow-wrap:normal;word-break:keep-all;transition:color var(--fast) var(--ease)}
 .tab-sub ruby{position:relative;display:inline-block;vertical-align:baseline;white-space:nowrap}
-.tab-sub rt{position:absolute;left:50%;bottom:100%;display:block;font:400 9.5px/1 var(--font-zh);letter-spacing:.02em;color:var(--ink-mute);white-space:nowrap;transform:translateX(-50%) translateY(1.5px) scale(.75);transform-origin:center bottom;pointer-events:none;transition:color var(--fast) var(--ease)}
+.tab-sub rt{position:absolute;left:50%;bottom:100%;display:block;font:400 11px/1 var(--font-zh);letter-spacing:.04em;color:var(--ink-mute);white-space:nowrap;transform:translateX(-50%) translateY(2px);pointer-events:none;transition:color var(--fast) var(--ease)}
+/* 带注音的副标题额外让出注音行，避免 rt 压到 tab-en 的分隔线。 */
+.tab-sub:has(ruby){margin-top:18px}
 .tab:hover .tab-sub,.tab:hover .tab-sub rt{color:var(--ink-soft)}
-.tab[aria-selected="true"]{color:#fff}
-.tab[aria-selected="true"] .tab-frame .tab-bg{fill:#262626;stroke:#262626}
-.tab[aria-selected="true"] .tab-frame .tab-spine{fill:#e6e6e6}
-.tab[aria-selected="true"] .tab-frame .tab-notch-line{stroke:#727272}
-.tab[aria-selected="true"] .tab-en{color:#fff}
-.tab[aria-selected="true"] .tab-en::after{background:linear-gradient(90deg,#656565 0%,#656565 62%,transparent 100%)}
-.tab[aria-selected="true"] .tab-sub,.tab[aria-selected="true"] .tab-sub rt{color:#d2d2d2}
-.tab[aria-selected="true"]:hover .tab-frame .tab-bg{fill:#303030;stroke:#303030}
+.tab[aria-current="true"]{color:#fff}
+.tab[aria-current="true"] .tab-frame .tab-bg{fill:#262626;stroke:#262626}
+.tab[aria-current="true"] .tab-frame .tab-spine{fill:#e6e6e6}
+.tab[aria-current="true"] .tab-frame .tab-notch-line{stroke:#727272}
+.tab[aria-current="true"] .tab-en{color:#fff}
+.tab[aria-current="true"] .tab-en::after{background:linear-gradient(90deg,#656565 0%,#656565 62%,transparent 100%)}
+.tab[aria-current="true"] .tab-sub,.tab[aria-current="true"] .tab-sub rt{color:#d2d2d2}
+.tab[aria-current="true"]:hover .tab-frame .tab-bg{fill:#303030;stroke:#303030}
 .tab-link .tab-en{font-family:var(--font-ui);font-size:13.5px;letter-spacing:.03em}
 .external-mark{float:right;font:14px/1 var(--font-ui)}
 
@@ -97,8 +99,10 @@ a:hover{text-decoration-style:dashed}
 .hud-scroll-thumb:hover,.hud-scrollbar.is-dragging .hud-scroll-thumb{background:#111}
 .hud-scrollbar.is-dragging .hud-scroll-thumb{cursor:grabbing}
 
-#page{max-width:1180px;animation:view-in 220ms var(--ease) both}#page:focus{outline:none}
-@keyframes view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#page{max-width:1180px}#page:focus{outline:none}
+/* 正文入场：容器不透明，由直接子块按 --stagger 阶梯淡入。 */
+@keyframes view-item-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#page>*{animation:view-item-in 180ms var(--ease) both;animation-delay:var(--stagger,0ms)}
 .view-head{margin:0 0 18px;padding-bottom:13px;border-bottom:1px solid var(--line-soft)}
 .view-title{margin:0;font:600 var(--fs-title)/1.3 var(--font-zh);letter-spacing:0;color:var(--ink);overflow-wrap:anywhere}
 .view-sub{margin:5px 0 0;font:400 var(--fs-small)/1.55 var(--font-zh);color:var(--ink-mute)}
@@ -205,4 +209,4 @@ blockquote p{font-size:14px;line-height:1.65;color:var(--ink-body);margin:0 0 8p
   .pill-en{font-size:8px;letter-spacing:.08em}.pill-zh{font-size:12px;white-space:nowrap;word-break:keep-all}.pill-desc{display:none}
 }
 @media(max-width:520px){.shell{padding:6px 10px 6px}.panel{padding:45px 16px 22px 18px}.panel-tab{left:32px;top:12px;gap:6px}.panel-bar-title{font-size:10px;letter-spacing:.02em}.hud-scrollbar{right:10px;top:60px;bottom:46px;width:6px}.sysbar-note{display:none}.sysbar{margin-bottom:10px;padding-bottom:10px}.panel-body{padding:15px 14px 22px}.panel-bar{padding:0 13px}.view-head{margin-bottom:16px;padding-bottom:11px}.view-title{font-size:21px}.updates .update,.staff-list .staff-row{grid-template-columns:1fr;gap:2px}.link-list{grid-template-columns:1fr}.pill{padding:9px 8px;min-height:58px;gap:4px}.pill-label{padding-bottom:4px}.pill-en{font-size:7px;letter-spacing:.04em}.pill-zh{font-size:11px;letter-spacing:0;white-space:nowrap}.pill-desc{display:none}.subnav{width:100%;gap:6px;padding:0 6px}.subnav-window{padding:2px 0}.download-hero{padding:15px 16px}.dl-meta{gap:8px 20px}.dl-meta div{gap:7px}#page .home-intro p{font-size:14px;line-height:1.65;text-align:left}#page .home-intro .intro-motto{font-size:13px}.footer-placeholder{letter-spacing:.08em}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}#page{animation:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}#page>*{animation:none}}
